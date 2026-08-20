@@ -1,0 +1,41 @@
+# -*- coding: utf-8 -*-
+"""
+配置文件 (yaml 形式, 供外部调整)
+"""
+version: 1.0
+description: |
+  IQ自动化测试框架配置文件
+  用户名、密码、地址等敏感数据请优先修改 config/config.py
+
+browser:
+  driver: Tools/chromedriver_v67.exe
+
+# 天蛙综评 PC 端 (tw 套件)
+tw:
+  pc_url: http://tw-web.example.com/
+  app_url: http://tw-app.example.com/
+  users:
+    admin:
+      username: admin_user
+      password: '123456'
+    teacher:
+      username: teacher_zhang
+      password: '123456'
+    student:
+      username: student_wang
+      password: '123456'
+      child_name: 张小明
+    parent:
+      username: '18900000000'
+      password: '123456'
+
+# 智慧校园 (school 套件)
+school:
+  url: http://school-web.example.com
+  url_dev: http://school-test.example.com
+  admin:
+    username: admin
+    password: '123456'
+
+# 数据文件目录 (tests 用例/data 测试数据)
+data_dir: data

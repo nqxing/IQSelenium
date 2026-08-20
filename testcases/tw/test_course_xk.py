@@ -1,0 +1,515 @@
+# -*- coding: utf-8 -*-
+"""
+天蛙选课-自动化发布选课任务, 学生登录移动端、PC端选课 测试
+对应 Python: tw/CourseXk.py
+"""
+import os
+import sys
+import pytest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from common.base_page import BasePage
+from common.read_data import today_string5, today_string3, today_string6
+from config.config import (TW_APP_URL, TW_PC_URL, TW_PASSWORD)
+from common.logger import get_logger
+
+log = get_logger("test_tw_course_xk")
+
+
+@pytest.mark.tw
+@pytest.mark.slow
+class TestCourseXk:
+    """天蛙选课
+    使用独立 driver (同 Python 单浏览器连续操作: 发布任务→移动端选课→PC端选课)
+    """
+    # 环境
+    SSO_URL = "http://sso-test.example.com/login?flag=forward"
+    mobile_id = "2023050103"
+    pc_id = "2023050104"
+    CvSetting = "1"
+    maxSubjectNum = "2"
+    subject = ["天蛙学科", "天蛙学科"]
+    course = [["课程yi", "课程er"], ["课程san", "课程si"]]
+    prioritySub = "数学"
+    weektime = "3"
+    credit = "5"
+    classbegin = "高一"
+    classfinish = "高二"
+    grade = "高一"
+    classnum = "2"
+    studentmax = "300"
+
+    def test_course_xk(self):
+        self.set_value()
+        from selenium import webdriver
+        driver = webdriver.Chrome()
+        bp = BasePage(driver)
+        driver.maximize_window()
+        driver.implicitly_wait(8)
+        array = [""] * len(self.subject)
+
+        try:
+            self.login_iq(driver, bp)
+            for j in range(len(self.subject)):
+                sub_name = self.new_discipline_course(driver, bp, j, array)
+                if j + 1 == len(self.subject):
+                    if self.CvSetting == "1":
+                        self.time_course(driver, bp, array)
+                    elif self.CvSetting == "2":
+                        self.point_course(driver, bp, array)
+                    elif self.CvSetting == "3":
+                        self.parallel_course(driver, bp, array)
+            self.tw_course_mobile(driver, bp, array)
+            self.tw_course_pc(driver, bp, array)
+        finally:
+            driver.quit()
+
+    # ---------- 工具 ----------
+    @classmethod
+    def set_value(cls):
+        pass
+
+    def login_iq(self, driver, bp):
+        driver.get(self.SSO_URL)
+        driver.find_element("name", "userName").send_keys("admin_user")
+        driver.find_element("name", "userPwd").send_keys("123456")
+        driver.find_element("id", "loginBtn").click()
+        bp.sleep(2)
+        driver.get(self.SSO_URL.replace("/login?flag=forward", "") + "/apps/course/index.html")
+        bp.sleep(2)
+        print("登录成功！")
+
+    def new_discipline_course(self, driver, bp, j, array):
+        menus4 = driver.find_elements("css selector", "li.child-module")
+        menus4[0].click()
+        bp.sleep(2)
+        driver.switch_to.frame(1)
+        driver.find_element("xpath", "//*/a[@buttontype='add']").click()
+        bp.sleep(1)
+        driver.switch_to.default_content()
+        sub_time = today_string5()
+        subject_name = "[{0}]{1}-{2}".format(self.CvSetting, self.subject[j], sub_time)
+        driver.find_element("xpath", "//*/input[@placeholder='请输入学科名']").send_keys(subject_name)
+        driver.find_element("xpath", "//*/input[@placeholder='请输入编号']").send_keys("A" + sub_time + str(j))
+        driver.find_element("xpath", "//*/div[@class='layui-input-block']/button[1]").click()
+        bp.sleep(2)
+        print("学科【{0}】，新增成功！".format(subject_name))
+        driver.refresh()
+        bp.sleep(1)
+        driver.find_element("xpath", "//*/li[@data-id='50267']").click()
+        bp.sleep(2)
+        driver.switch_to.frame(1)
+        driver.find_element("xpath", "//*/div[@title='{0}']".format(subject_name)).click()
+        bp.sleep(1)
+        for i in range(len(self.course[j])):
+            driver.find_element("xpath", "//*/a[@title='添加']").click()
+            bp.sleep(1)
+            driver.switch_to.default_content()
+            driver.find_element("xpath", "//*/input[@placeholder='请输入课程名称']").send_keys(subject_name + "_" + self.course[j][i])
+            driver.find_element("xpath", "//*/input[@placeholder='请输入课程编号']").send_keys("B" + sub_time + str(j) + str(i))
+            driver.find_element("xpath", "//*/input[@placeholder='请输入周学时']").send_keys(self.weektime)
+            driver.find_element("xpath", "//*/input[@placeholder='请输入学分分值']").send_keys(self.credit)
+            driver.find_element("xpath", "//*/form[@id='formId']/div[4]/div[1]/div/div/div/input[@placeholder='请选择']").click()
+            bp.sleep(1)
+            driver.find_element("xpath", "//*/dd[text()='{0}']".format(self.classbegin)).click()
+            bp.sleep(1)
+            driver.find_element("xpath", "//*/form[@id='formId']/div[4]/div[2]/div/div/div/input[@placeholder='请选择']").click()
+            bp.sleep(1)
+            driver.find_element("xpath", "//*/form[@id='formId']/div[4]/div[2]/div/div/dl/dd[text()='{0}']".format(self.classfinish)).click()
+            bp.sleep(1)
+            driver.find_element("xpath", "//*/div[@class='layui-input-block']/button[1]").click()
+            bp.sleep(2)
+            print("学科【{0}】，课程【{1}】，新增成功！".format(subject_name, self.course[j][i]))
+            driver.switch_to.frame(1)
+            bp.sleep(1)
+        # 全选课程 添加到年级课程池
+        driver.find_element("id", "checkAllSpan").click()
+        driver.find_element("xpath", "//*/div[@class='tool-list']/a[3]").click()
+        bp.sleep(2)
+        driver.switch_to.default_content()
+        driver.find_element("xpath", "//*/form[@id='gradeCourseInfo']/div[1]/div[2]/div/div/div/input").click()
+        bp.sleep(1)
+        driver.find_element("xpath", "//*/dd[text()='{0}']".format(self.grade)).click()
+        bp.sleep(1)
+        driver.find_element("xpath", "//*/input[@placeholder='请输入班级数量']").send_keys(self.classnum)
+        driver.find_element("xpath", "//*/input[@placeholder='请输入学生上限']").send_keys(self.studentmax)
+        driver.find_element("xpath", "//*/div[@class='layui-input-block']/button[1]").click()
+        bp.sleep(2)
+        print("学科【{0}】下课程已添加至【{1}】课程池！".format(subject_name, self.grade))
+        bp.sleep(1)
+        # 设置选课模式
+        driver.find_element("xpath", "//*/li[@data-id='50236']").click()
+        bp.sleep(1)
+        driver.find_element("xpath", "//*/li[@data-id='50323']").click()
+        bp.sleep(2)
+        driver.switch_to.frame(2)
+        driver.find_element("xpath", "//*/form[@id='form']/div[2]/div/div/div/input").click()
+        bp.sleep(1)
+        driver.find_element("xpath", "//*/dd[text()='{0}']".format(self.grade)).click()
+        bp.sleep(1)
+        driver.find_element("xpath", "//*/form[@id='form']/div[3]/div/div/div/input").click()
+        bp.sleep(1)
+        driver.find_element("xpath", "//*/form[@id='form']/div[3]/div/div/dl/dd[text()='{0}']".format(subject_name)).click()
+        bp.sleep(1)
+        driver.find_element("xpath", "//*/button[text()='查询']").click()
+        bp.sleep(1)
+        driver.find_element("id", "checkAllSpan").click()
+        driver.find_element("xpath", "//*/a[@title='设置选课模式']").click()
+        bp.sleep(1)
+        driver.switch_to.default_content()
+        driver.find_element("xpath", "//*/div[@id='addPointTaskform']/form/div[1]/div/div[{0}]/span".format(self.CvSetting)).click()
+        driver.find_element("xpath", "//*/button[text()='立即提交']").click()
+        bp.sleep(1)
+        modes = {"1": "时间优先", "2": "选课点", "3": "平行志愿"}
+        print("学科【{0}】，已设置为{1}选课！".format(subject_name, modes.get(self.CvSetting)))
+        driver.refresh()
+        bp.sleep(1)
+        array[j] = subject_name
+        return subject_name
+
+    def time_course(self, driver, bp, array):
+        driver.find_element("xpath", "//*/li[@data-id='50236']").click()
+        bp.sleep(1)
+        driver.find_element("xpath", "//*/li[@data-id='50302']").click()
+        driver.find_element("xpath", "//*/li[@data-name='选课任务管理']").click()
+        bp.sleep(2)
+        driver.switch_to.frame(1)
+        driver.find_element("xpath", "//*/a[@title='新增选课任务']").click()
+        driver.switch_to.default_content()
+        bp.sleep(1)
+        taskname = today_string5()
+        driver.find_element("xpath", "//*/input[@id='name']").send_keys("时间任务-" + taskname)
+        driver.find_element("xpath", "//*/input[@id='maxSubjectNum']").send_keys(self.maxSubjectNum)
+        driver.find_element("xpath", "//*/button[text()='确定']").click()
+        bp.sleep(2)
+        print("时间优先任务名【时间任务-{0}】，新增成功！".format(taskname))
+        driver.switch_to.frame(1)
+        driver.find_element("xpath", "//*/input[@name='teacherPerDsPoint']").send_keys("时间任务-" + taskname)
+        driver.find_element("xpath", "//*/button[text()='查询']").click()
+        bp.sleep(1)
+        driver.find_element("xpath", "//*/button[@title='课程清单']").click()
+        bp.sleep(1)
+        for i in range(len(array)):
+            driver.find_element("xpath", "//*/a[@title='添加课程']").click()
+            bp.sleep(2)
+            driver.switch_to.default_content()
+            iframe = driver.find_element("xpath", "//*/iframe[@allowtransparency='true']")
+            driver.switch_to.frame(iframe)
+            driver.find_element("xpath", "//*/form[@id='forms']/div[2]/div/div/div/input").click()
+            bp.sleep(1)
+            driver.find_element("xpath", "//*/form[@id='forms']/div[2]/div/div/dl/dd[text()='{0}']".format(self.grade)).click()
+            bp.sleep(1)
+            driver.find_element("xpath", "//*/form[@id='forms']/div[3]/div/div/div/input").click()
+            bp.sleep(1)
+            driver.find_element("xpath", "//*/form[@id='forms']/div[3]/div/div/dl/dd[text()='{0}']".format(array[i])).click()
+            driver.find_element("xpath", "//*/button[text()='查询']").click()
+            bp.sleep(1)
+            driver.find_element("id", "checkAllSpan").click()
+            driver.find_element("xpath", "//*/a[@title='添加课程']").click()
+            bp.sleep(1)
+            driver.switch_to.default_content()
+            driver.find_element("xpath", "//*/a[text()='确定']").click()
+            bp.sleep(2)
+            driver.switch_to.frame(1)
+        driver.find_element("xpath", "//*/div[@id='table']/div/div[1]/table/thead/tr/th[2]/label/span").click()
+        driver.find_element("xpath", "//*/a[@title='发布课程']").click()
+        bp.sleep(2)
+        driver.switch_to.default_content()
+        iframe1 = driver.find_element("xpath", "//*/iframe[@allowtransparency='true']")
+        driver.switch_to.frame(iframe1)
+        bp.remove_readonly_by_id("beginTime")
+        begin_time = today_string6()
+        driver.find_element("id", "beginTime").send_keys(begin_time)
+        driver.find_element("xpath", "//*/label[text()='选课开始日期:']").click()
+        bp.remove_readonly_by_id("endTime")
+        end_time = today_string3()
+        driver.find_element("id", "endTime").send_keys(end_time)
+        driver.find_element("xpath", "//*/label[text()='选课开始日期:']").click()
+        driver.find_element("xpath", "//*/button[text()='确定']").click()
+        bp.sleep(2)
+        print("时间优先选课任务发布成功！")
+        print("选课时间为：{0} - {1}".format(begin_time, end_time))
+        bp.sleep(3)
+
+    def point_course(self, driver, bp, array):
+        driver.find_element("xpath", "//*/li[@data-id='50236']").click()
+        bp.sleep(1)
+        driver.find_element("xpath", "//*/li[@data-id='50278']").click()
+        driver.find_element("xpath", "//*/li[@data-id='50279']").click()
+        bp.sleep(2)
+        driver.switch_to.frame(1)
+        driver.find_element("xpath", "//*/a[@title='新增选课任务']").click()
+        bp.sleep(1)
+        driver.switch_to.default_content()
+        taskname = today_string5()
+        driver.find_element("xpath", "//*/div[@id='taskName']/input").send_keys("选课点任务-" + taskname)
+        driver.find_element("xpath", "//*/input[@name='maxSubjectNum']").send_keys(self.maxSubjectNum)
+        driver.find_element("xpath", "//*/button[text()='确定']").click()
+        bp.sleep(2)
+        print("选课点任务名【选课点任务-{0}】，新增成功！".format(taskname))
+        driver.switch_to.frame(1)
+        driver.find_element("xpath", "//*/input[@name='teacherPerDsPoint']").send_keys("选课点任务-" + taskname)
+        driver.find_element("xpath", "//*/button[text()='查询']").click()
+        bp.sleep(1)
+        driver.find_element("xpath", "//*/button[@title='课程清单']").click()
+        bp.sleep(1)
+        driver.find_element("id", "createCourseBtn").click()
+        bp.sleep(1)
+        driver.find_element("id", "addCourseBtn").click()
+        bp.sleep(1)
+        for i in range(len(array)):
+            driver.find_element("xpath", "//*/form[@id='addCourseSearch']/div[1]/div/div/div/input").click()
+            bp.sleep(1)
+            driver.find_element("xpath", "//*/form[@id='addCourseSearch']/div[1]/div/div/dl/dd[text()='{0}']".format(self.grade)).click()
+            bp.sleep(1)
+            driver.find_element("xpath", "//*/form[@id='addCourseSearch']/div[2]/div/div/div/input").click()
+            bp.sleep(1)
+            driver.find_element("xpath", "//*/form[@id='addCourseSearch']/div[2]/div/div/dl/dd[text()='{0}']".format(array[i])).click()
+            bp.sleep(1)
+            driver.find_element("xpath", "//*/form[@id='addCourseSearch']/div[4]/button").click()
+            bp.sleep(1)
+            driver.find_element("xpath", "//*/div[@id='addCourseListTable']/div/div[1]/table/thead/tr/th[2]/label/span").click()
+            driver.find_element("xpath", "//*/a[@title='添加课程']").click()
+            bp.sleep(1)
+            if i + 1 != len(array):
+                driver.find_element("id", "addCourseBtn").click()
+                bp.sleep(1)
+        driver.find_element("xpath", "//*/div[@id='addElectiveListTable']/div/div[1]/table/thead/tr/th[2]/label/span").click()
+        driver.find_element("xpath", "//*/a[@title='批量修改']").click()
+        bp.sleep(1)
+        driver.switch_to.default_content()
+        bp.remove_readonly_by_id("selectBeginTimeStr")
+        begin_time = today_string6()
+        driver.find_element("id", "selectBeginTimeStr").send_keys(begin_time)
+        driver.find_element("xpath", "//*/label[text()='选课开始时间:']").click()
+        driver.find_element("id", "selectBeginTimeStr").click()
+        bp.sleep(1)
+        driver.find_element("xpath", "//*/span[text()='选择时间']").click()
+        bp.sleep(1)
+        driver.find_element("xpath", "//*/span[text()='确定']").click()
+        bp.remove_readonly_by_id("selectEndTimeStr")
+        end_time = today_string3()
+        driver.find_element("id", "selectEndTimeStr").send_keys(end_time)
+        driver.find_element("xpath", "//*/label[text()='选课开始时间:']").click()
+        driver.find_element("id", "selectEndTimeStr").click()
+        bp.sleep(1)
+        driver.find_element("xpath", "//*/span[text()='选择时间']").click()
+        bp.sleep(1)
+        driver.find_element("xpath", "//*/span[text()='确定']").click()
+        driver.find_element("xpath", "//*/button[text()='确定']").click()
+        bp.sleep(2)
+        driver.switch_to.frame(1)
+        driver.find_element("xpath", "//*/div[@id='addElectiveListTable']/div/div[1]/table/thead/tr/th[2]/label/span").click()
+        driver.find_element("xpath", "//*/a[@title='发布']").click()
+        bp.sleep(2)
+        print("选课点选课任务发布成功！")
+        print("选课时间为：{0} - {1}".format(begin_time, end_time))
+        bp.sleep(3)
+
+    def parallel_course(self, driver, bp, array):
+        driver.find_element("xpath", "//*/li[@data-id='50236']").click()
+        bp.sleep(1)
+        driver.find_element("xpath", "//*/li[@data-id='50370']").click()
+        driver.find_element("xpath", "//*/li[@data-id='50371']").click()
+        bp.sleep(2)
+        driver.switch_to.frame(1)
+        for i in range(len(array)):
+            driver.find_element("xpath", "//*/form[@id='selectSearch']/div[2]/div/div/div/input").click()
+            bp.sleep(1)
+            driver.find_element("xpath", "//*/form[@id='selectSearch']/div[2]/div/div/dl/dd[text()='{0}']".format(self.grade)).click()
+            bp.sleep(1)
+            driver.find_element("xpath", "//*/form[@id='selectSearch']/div[3]/div/div/div/input").click()
+            bp.sleep(1)
+            driver.find_element("xpath", "//*/form[@id='selectSearch']/div[3]/div/div/dl/dd[text()='{0}']".format(array[i])).click()
+            driver.find_element("xpath", "//*/form[@id='selectSearch']/div[4]/button").click()
+            bp.sleep(1)
+            driver.find_element("xpath", "//*/div[@id='table']/div/div[2]/table/tbody/tr/td[1]/a").click()
+            bp.sleep(1)
+            driver.find_element("xpath", "//*/div[@id='taskWin']/form/div[1]/div/div/div/input").click()
+            bp.sleep(1)
+            driver.find_element("xpath", "//*/div[@id='taskWin']/form/div[1]/div/div/dl/dd[text()='{0}']".format(self.prioritySub)).click()
+            bp.sleep(1)
+            driver.find_element("xpath", "//*/button[text()='确定']").click()
+            bp.sleep(2)
+        driver.switch_to.default_content()
+        driver.find_element("xpath", "//*/li[@data-id='50372']").click()
+        bp.sleep(2)
+        driver.switch_to.frame(2)
+        driver.find_element("xpath", "//*/a[@title='新增选课任务']").click()
+        driver.switch_to.default_content()
+        bp.sleep(1)
+        taskname = today_string5()
+        driver.find_element("xpath", "//*/div[@id='taskName']/input").send_keys("平行任务-" + taskname)
+        driver.find_element("xpath", "//*/input[@name='maxSubjectNum']").send_keys(self.maxSubjectNum)
+        driver.find_element("xpath", "//*/button[text()='确定']").click()
+        bp.sleep(2)
+        print("平行志愿任务名【平行任务-{0}】，新增成功！".format(taskname))
+        driver.switch_to.frame(2)
+        driver.find_element("xpath", "//*/input[@name='teacherPerDsPoint']").send_keys("平行任务-" + taskname)
+        driver.find_element("xpath", "//*/button[text()='查询']").click()
+        bp.sleep(1)
+        driver.find_element("xpath", "//*/button[@title='课程清单']").click()
+        bp.sleep(1)
+        driver.find_element("id", "createCourseBtn").click()
+        bp.sleep(1)
+        driver.find_element("id", "addCourseBtn").click()
+        bp.sleep(1)
+        for i in range(len(array)):
+            driver.find_element("xpath", "//*/form[@id='addCourseSearch']/div[1]/div/div/div/input").click()
+            bp.sleep(1)
+            driver.find_element("xpath", "//*/form[@id='addCourseSearch']/div[1]/div/div/dl/dd[text()='{0}']".format(self.grade)).click()
+            bp.sleep(1)
+            driver.find_element("xpath", "//*/form[@id='addCourseSearch']/div[2]/div/div/div/input").click()
+            bp.sleep(1)
+            driver.find_element("xpath", "//*/form[@id='addCourseSearch']/div[2]/div/div/dl/dd[text()='{0}']".format(array[i])).click()
+            bp.sleep(1)
+            driver.find_element("xpath", "//*/form[@id='addCourseSearch']/div[4]/button").click()
+            bp.sleep(1)
+            driver.find_element("xpath", "//*/div[@id='addCourseListTable']/div/div[1]/table/thead/tr/th[2]/label/span").click()
+            driver.find_element("xpath", "//*/a[@title='添加课程']").click()
+            bp.sleep(2)
+            if i + 1 != len(array):
+                driver.find_element("id", "addCourseBtn").click()
+                bp.sleep(1)
+        driver.find_element("xpath", "//*/div[@id='addElectiveListTable']/div/div[1]/table/thead/tr/th[2]/label/span").click()
+        driver.find_element("xpath", "//*/a[@title='批量修改']").click()
+        bp.sleep(1)
+        driver.switch_to.default_content()
+        bp.remove_readonly_by_id("selectBeginTimeStr")
+        begin_time = today_string6()
+        driver.find_element("id", "selectBeginTimeStr").send_keys(begin_time)
+        driver.find_element("xpath", "//*/label[text()='选课开始时间:']").click()
+        driver.find_element("id", "selectBeginTimeStr").click()
+        bp.sleep(1)
+        driver.find_element("xpath", "//*/span[text()='选择时间']").click()
+        bp.sleep(1)
+        driver.find_element("xpath", "//*/span[text()='确定']").click()
+        bp.sleep(1)
+        bp.remove_readonly_by_id("selectEndTimeStr")
+        end_time = today_string3()
+        driver.find_element("id", "selectEndTimeStr").send_keys(end_time)
+        driver.find_element("xpath", "//*/label[text()='选课开始时间:']").click()
+        driver.find_element("id", "selectEndTimeStr").click()
+        bp.sleep(1)
+        driver.find_element("xpath", "//*/span[text()='选择时间']").click()
+        bp.sleep(1)
+        driver.find_element("xpath", "//*/span[text()='确定']").click()
+        bp.sleep(1)
+        driver.find_element("xpath", "//*/button[text()='确定']").click()
+        bp.sleep(2)
+        driver.switch_to.frame(2)
+        driver.find_element("xpath", "//*/div[@id='addElectiveListTable']/div/div[1]/table/thead/tr/th[2]/label/span").click()
+        driver.find_element("xpath", "//*/a[@title='发布']").click()
+        bp.sleep(2)
+        print("平行志愿选课任务发布成功！")
+        print("选课时间为：{0} - {1}".format(begin_time, end_time))
+        bp.sleep(3)
+
+    def tw_course_mobile(self, driver, bp, array):
+        driver.set_window_size(420, 850)
+        driver.get(TW_APP_URL + "/#/login")
+        bp.sleep(1)
+        driver.find_element("xpath", "//*/input[@placeholder='用户名']").send_keys(self.mobile_id)
+        driver.find_element("xpath", "//*/input[@placeholder='密码']").send_keys(TW_PASSWORD)
+        driver.find_element("xpath", "//*/a[text()='登录']").click()
+        bp.sleep(2)
+        print("手机端登录成功！")
+        driver.get(TW_APP_URL + "/mobile/stuCourse/course.html")
+        bp.sleep(2)
+        j = 1
+        m = int(self.maxSubjectNum)
+        if self.CvSetting == "1":
+            for i in range(m):
+                driver.find_element("xpath", "//*/div[@id='list']/div[{0}]/span".format(j)).click()
+                z = j + 1
+                bp.sleep(1)
+                driver.find_element("xpath", "//*/div[@id='list']/div[{0}]/div/label/div/i".format(z)).click()
+                bp.sleep(1)
+                msg = driver.find_element("xpath", "//*/div[@id='list']/div[{0}]/div/label/div/input".format(z))
+                if msg.is_selected():
+                    print("勾选成功！")
+                else:
+                    print("勾选失败！")
+                bp.sleep(1)
+                driver.find_element("xpath", "//*/div[@id='list']/div[{0}]/span".format(j)).click()
+                j += 2
+                bp.sleep(1)
+            bp.sleep(1)
+            driver.find_element("id", "editBtn").click()
+            bp.sleep(2)
+            s = driver.find_element("xpath", "//*/p[@class='weui-toast__content']").text
+            print("时间优先，{0}".format(s))
+            bp.sleep(2)
+        elif self.CvSetting == "2":
+            for i in range(m):
+                links = driver.find_elements("xpath", "//*/p[text()='{0}']/../p/input[@placeholder='选课点']".format(array[i]))
+                links[0].clear()
+                links[0].send_keys("88")
+                print("选课点选课，已在{0}下第一门课程投入88选课点！".format(array[i]))
+                bp.sleep(1)
+            driver.find_element("id", "editBtn").click()
+            bp.sleep(2)
+            s = driver.find_element("xpath", "//*/p[@class='weui-toast__content']").text
+            print("选课点选课，{0}".format(s))
+            bp.sleep(2)
+        elif self.CvSetting == "3":
+            for i in range(m):
+                links = driver.find_elements("xpath", "//*/p[text()='{0}']/../following-sibling::div[1]/span".format(array[i]))
+                if i != 0:
+                    driver.execute_script("arguments[0].scrollIntoView(true);", links[0])
+                    bp.sleep(1)
+                links[0].click()
+                bp.sleep(2)
+                links1 = driver.find_elements("xpath", "//*/p[text()='{0}']/../following-sibling::div[1]/span".format(array[i]))
+                s = links1[0].text
+                print("平行志愿，{0}下第一门课程已设置为：{1}".format(array[i], s))
+                bp.sleep(2)
+
+    def tw_course_pc(self, driver, bp, array):
+        driver.maximize_window()
+        driver.get(TW_PC_URL + "/#/login")
+        bp.sleep(1)
+        driver.find_element("xpath", "//*/input[@placeholder='账号/学籍号/手机号']").send_keys(self.pc_id)
+        driver.find_element("xpath", "//*/input[@placeholder='密码']").send_keys(TW_PASSWORD)
+        driver.find_element("xpath", "//*/p[text()='登录']").click()
+        bp.sleep(2)
+        print("PC端登录成功！")
+        driver.get(TW_PC_URL + "/#/app/index?moduleId=7&moduleName=排课选课")
+        bp.sleep(2)
+        driver.find_element("css selector", "ul > li:nth-child(1)").click()
+        bp.sleep(2)
+        m = int(self.maxSubjectNum)
+        if self.CvSetting == "1":
+            for i in range(m):
+                links = driver.find_elements("xpath", "//*/span[text()='{0}']/../../following-sibling::td[7]/div/div/button/span".format(array[i]))
+                links[0].click()
+                bp.sleep(2)
+                driver.find_element("xpath", "//*/span[text()='确定']").click()
+                bp.sleep(6)
+                links1 = driver.find_elements("xpath", "//*/span[text()='{0}']/../../following-sibling::td[7]/div/div/button/span".format(array[i]))
+                s = links1[0].text
+                print("时间优先，{0}下第一门课程状态为：{1}".format(array[i], s))
+                bp.sleep(2)
+        elif self.CvSetting == "2":
+            for i in range(m):
+                links = driver.find_elements("xpath", "//*/span[text()='{0}']/../../following-sibling::td[8]/div/div/input".format(array[i]))
+                links[0].clear()
+                links[0].send_keys("88")
+                bp.sleep(1)
+                driver.find_element("xpath", "//*/span[text()='提交']").click()
+                bp.sleep(6)
+                links1 = driver.find_elements("xpath", "//*/span[text()='{0}']/../../following-sibling::td[8]/div/div/input".format(array[i]))
+                s = links1[0].get_attribute("value")
+                print("选课点选课，已在{0}下第一门课程投入{1}选课点！".format(array[i], s))
+                bp.sleep(1)
+            print("选课点选课，选课成功！")
+        elif self.CvSetting == "3":
+            for i in range(m):
+                links = driver.find_elements("xpath", "//*/span[text()='{0}']/../../following-sibling::td[7]/div/div/button/span".format(array[i]))
+                links[0].click()
+                bp.sleep(2)
+                links1 = driver.find_elements("xpath", "//*/span[text()='{0}']/../../following-sibling::td[7]/div/div/button/span".format(array[i]))
+                s = links1[0].text
+                print("平行志愿，{0}下第一门课程已设置为：{1}".format(array[i], s))
+                bp.sleep(2)
